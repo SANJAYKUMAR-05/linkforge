@@ -7,6 +7,12 @@ import com.linkforge.url.repository.ShortUrlRepository;
 import com.linkforge.url.util.ShortCodeGenerator;
 import org.springframework.stereotype.Service;
 
+import com.linkforge.exception.ShortUrlDisabledException;
+import com.linkforge.exception.ShortUrlExpiredException;
+import com.linkforge.exception.ShortUrlNotFoundException;
+
+import java.time.LocalDateTime;
+
 @Service
 public class ShortUrlService {
 
@@ -57,17 +63,17 @@ public class ShortUrlService {
 
     ShortUrl shortUrl = repository.findByShortCode(shortCode)
             .orElseThrow(() ->
-                    new RuntimeException("Short URL not found")
+                    new ShortUrlNotFoundException(shortCode)
             );
 
     if (shortUrl.isDisabled()) {
-        throw new RuntimeException("Short URL is disabled");
+        throw new ShortUrlDisabledException(shortCode);
     }
 
     if (shortUrl.getExpiresAt() != null &&
-            shortUrl.getExpiresAt().isBefore(java.time.LocalDateTime.now())) {
+            shortUrl.getExpiresAt().isBefore(LocalDateTime.now())) {
 
-        throw new RuntimeException("Short URL has expired");
+        throw new ShortUrlExpiredException(shortCode);
     }
 
     return shortUrl.getOriginalUrl();
