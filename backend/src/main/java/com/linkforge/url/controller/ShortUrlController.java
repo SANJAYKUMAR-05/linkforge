@@ -30,4 +30,13 @@ public class ShortUrlController {
                 .status(HttpStatus.CREATED)
                 .body(response);
     }
+
+    @PatchMapping("/{shortCode}/disable")
+    public ResponseEntity<Void> disableShortUrl(
+        @PathVariable String shortCode) {
+
+    shortUrlService.disableShortUrl(shortCode);
+
+    return ResponseEntity.noContent().build();
+    }
 }

@@ -1,16 +1,18 @@
 package com.linkforge.url.service;
 
+import com.linkforge.exception.ShortUrlDisabledException;
+import com.linkforge.exception.ShortUrlExpiredException;
+import com.linkforge.exception.ShortUrlNotFoundException;
+import com.linkforge.url.cache.UrlCacheService;
 import com.linkforge.url.dto.CreateShortUrlRequest;
 import com.linkforge.url.dto.ShortUrlResponse;
 import com.linkforge.url.entity.ShortUrl;
 import com.linkforge.url.repository.ShortUrlRepository;
 import com.linkforge.url.util.ShortCodeGenerator;
+
 import org.springframework.stereotype.Service;
 
-import com.linkforge.exception.ShortUrlDisabledException;
-import com.linkforge.exception.ShortUrlExpiredException;
-import com.linkforge.exception.ShortUrlNotFoundException;
-
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Service
@@ -18,13 +20,16 @@ public class ShortUrlService {
 
     private final ShortUrlRepository repository;
     private final ShortCodeGenerator shortCodeGenerator;
+    private final UrlCacheService cacheService;
 
     public ShortUrlService(
             ShortUrlRepository repository,
-            ShortCodeGenerator shortCodeGenerator
-    ) {
+            ShortCodeGenerator shortCodeGenerator,
+            UrlCacheService cacheService) {
+
         this.repository = repository;
         this.shortCodeGenerator = shortCodeGenerator;
+        this.cacheService = cacheService;
     }
 
     public ShortUrlResponse createShortUrl(CreateShortUrlRequest request) {
@@ -35,6 +40,9 @@ public class ShortUrlService {
 
         shortUrl.setOriginalUrl(request.url());
         shortUrl.setShortCode(shortCode);
+
+        // Save expiration time if provided
+        shortUrl.setExpiresAt(request.expiresAt());
 
         ShortUrl savedUrl = repository.save(shortUrl);
 
@@ -61,21 +69,79 @@ public class ShortUrlService {
 
     public String getOriginalUrl(String shortCode) {
 
+        // 1. Check Redis first
+        String cachedUrl = cacheService.get(shortCode);
+
+        if (cachedUrl != null) {
+
+            System.out.println("CACHE HIT: " + shortCode);
+
+            return cachedUrl;
+        }
+
+        System.out.println("CACHE MISS: " + shortCode);
+
+        // 2. Redis miss -> query MySQL
+        ShortUrl shortUrl = repository.findByShortCode(shortCode)
+                .orElseThrow(() ->
+                        new ShortUrlNotFoundException(shortCode)
+                );
+
+        // 3. Check disabled state
+        if (shortUrl.isDisabled()) {
+            throw new ShortUrlDisabledException(shortCode);
+        }
+
+        // 4. Check expiration
+        if (shortUrl.getExpiresAt() != null &&
+                shortUrl.getExpiresAt().isBefore(LocalDateTime.now())) {
+
+            throw new ShortUrlExpiredException(shortCode);
+        }
+
+        // 5. Default Redis cache TTL = 1 hour
+        Duration cacheTtl = Duration.ofHours(1);
+
+        /*
+         * If the URL itself expires before 1 hour,
+         * Redis must expire the cached value earlier too.
+         */
+        if (shortUrl.getExpiresAt() != null) {
+
+            Duration untilExpiration =
+                    Duration.between(
+                            LocalDateTime.now(),
+                            shortUrl.getExpiresAt()
+                    );
+
+            if (untilExpiration.compareTo(cacheTtl) < 0) {
+                cacheTtl = untilExpiration;
+            }
+        }
+
+        // 6. Store successful lookup in Redis
+        cacheService.put(
+                shortCode,
+                shortUrl.getOriginalUrl(),
+                cacheTtl
+        );
+
+        return shortUrl.getOriginalUrl();
+    }
+
+    public void disableShortUrl(String shortCode) {
+
     ShortUrl shortUrl = repository.findByShortCode(shortCode)
             .orElseThrow(() ->
                     new ShortUrlNotFoundException(shortCode)
             );
 
-    if (shortUrl.isDisabled()) {
-        throw new ShortUrlDisabledException(shortCode);
+    shortUrl.setDisabled(true);
+
+    repository.save(shortUrl);
+
+    cacheService.delete(shortCode);
+
+    System.out.println("CACHE INVALIDATED: " + shortCode);
     }
-
-    if (shortUrl.getExpiresAt() != null &&
-            shortUrl.getExpiresAt().isBefore(LocalDateTime.now())) {
-
-        throw new ShortUrlExpiredException(shortCode);
-    }
-
-    return shortUrl.getOriginalUrl();
-}
 }
