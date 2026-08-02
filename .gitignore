@@ -12,6 +12,9 @@ target/
 !.env.example
 
 
+FRONTEND_IMPLEMENTATION_PROMPT.md
+
+
 *.log
 logs/
 
