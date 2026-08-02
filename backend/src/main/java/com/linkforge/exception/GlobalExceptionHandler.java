@@ -74,4 +74,15 @@ public ResponseEntity<ApiError> handleValidation(
     );
 }
 
+@ExceptionHandler(RateLimitExceededException.class)
+public ResponseEntity<ApiError> handleRateLimitExceeded(
+        RateLimitExceededException ex) {
+
+    return buildResponse(
+            HttpStatus.TOO_MANY_REQUESTS,
+            ex.getMessage()
+    );
+}
+
+
 }

@@ -62,4 +62,6 @@ public class ShortUrl {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
+
+
 }

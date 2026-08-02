@@ -8,7 +8,9 @@ import com.linkforge.url.dto.CreateShortUrlRequest;
 import com.linkforge.url.dto.ShortUrlResponse;
 import com.linkforge.url.entity.ShortUrl;
 import com.linkforge.url.repository.ShortUrlRepository;
+import com.linkforge.url.dto.UrlStatsResponse;
 import com.linkforge.url.util.ShortCodeGenerator;
+import com.linkforge.url.analytics.UrlAnalyticsService;
 
 import org.springframework.stereotype.Service;
 
@@ -21,16 +23,19 @@ public class ShortUrlService {
     private final ShortUrlRepository repository;
     private final ShortCodeGenerator shortCodeGenerator;
     private final UrlCacheService cacheService;
+    private final UrlAnalyticsService analyticsService;
 
     public ShortUrlService(
-            ShortUrlRepository repository,
-            ShortCodeGenerator shortCodeGenerator,
-            UrlCacheService cacheService) {
+        ShortUrlRepository repository,
+        ShortCodeGenerator shortCodeGenerator,
+        UrlCacheService cacheService,
+        UrlAnalyticsService analyticsService) {
 
-        this.repository = repository;
-        this.shortCodeGenerator = shortCodeGenerator;
-        this.cacheService = cacheService;
-    }
+    this.repository = repository;
+    this.shortCodeGenerator = shortCodeGenerator;
+    this.cacheService = cacheService;
+    this.analyticsService = analyticsService;
+}
 
     public ShortUrlResponse createShortUrl(CreateShortUrlRequest request) {
 
@@ -70,14 +75,16 @@ public class ShortUrlService {
     public String getOriginalUrl(String shortCode) {
 
         // 1. Check Redis first
-        String cachedUrl = cacheService.get(shortCode);
+    String cachedUrl = cacheService.get(shortCode);
 
-        if (cachedUrl != null) {
+    if (cachedUrl != null) {
 
-            System.out.println("CACHE HIT: " + shortCode);
+    System.out.println("CACHE HIT: " + shortCode);
 
-            return cachedUrl;
-        }
+    analyticsService.recordClick(shortCode);
+
+    return cachedUrl;
+    }
 
         System.out.println("CACHE MISS: " + shortCode);
 
@@ -125,7 +132,7 @@ public class ShortUrlService {
                 shortUrl.getOriginalUrl(),
                 cacheTtl
         );
-
+        analyticsService.recordClick(shortCode);
         return shortUrl.getOriginalUrl();
     }
 
@@ -144,4 +151,25 @@ public class ShortUrlService {
 
     System.out.println("CACHE INVALIDATED: " + shortCode);
     }
+
+    public UrlStatsResponse getUrlStats(String shortCode) {
+
+    ShortUrl shortUrl = repository.findByShortCode(shortCode)
+            .orElseThrow(() ->
+                    new ShortUrlNotFoundException(shortCode)
+            );
+
+    long clickCount =
+            analyticsService.getClickCount(shortCode);
+
+    return new UrlStatsResponse(
+            shortUrl.getShortCode(),
+            shortUrl.getOriginalUrl(),
+            clickCount,
+            shortUrl.getCreatedAt(),
+            shortUrl.getExpiresAt(),
+            shortUrl.isDisabled()
+    );
+}
+
 }
