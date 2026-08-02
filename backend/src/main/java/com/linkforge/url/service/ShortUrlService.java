@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class ShortUrlService {
@@ -24,17 +25,20 @@ public class ShortUrlService {
     private final ShortCodeGenerator shortCodeGenerator;
     private final UrlCacheService cacheService;
     private final UrlAnalyticsService analyticsService;
+    private final String baseUrl;
 
     public ShortUrlService(
         ShortUrlRepository repository,
         ShortCodeGenerator shortCodeGenerator,
         UrlCacheService cacheService,
-        UrlAnalyticsService analyticsService) {
+        UrlAnalyticsService analyticsService,
+        @Value("${app.base-url}") String baseUrl) {
 
     this.repository = repository;
     this.shortCodeGenerator = shortCodeGenerator;
     this.cacheService = cacheService;
     this.analyticsService = analyticsService;
+    this.baseUrl = baseUrl;
 }
 
     public ShortUrlResponse createShortUrl(CreateShortUrlRequest request) {
@@ -55,7 +59,7 @@ public class ShortUrlService {
                 savedUrl.getId(),
                 savedUrl.getOriginalUrl(),
                 savedUrl.getShortCode(),
-                "http://localhost:8080/" + savedUrl.getShortCode(),
+                baseUrl + "/" + savedUrl.getShortCode(),
                 savedUrl.getCreatedAt(),
                 savedUrl.getExpiresAt()
         );
