@@ -8,7 +8,7 @@ import java.time.Duration;
 @Service
 public class RateLimitService {
 
-    private static final int MAX_REQUESTS = 10;
+    private static final int MAX_REQUESTS = 3;
     private static final Duration WINDOW = Duration.ofMinutes(1);
 
     private static final String KEY_PREFIX = "linkforge:rate:create:";
