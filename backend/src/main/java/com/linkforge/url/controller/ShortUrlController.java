@@ -29,27 +29,36 @@ public class ShortUrlController {
         this.rateLimitService = rateLimitService;
     }
 
+    // =========================================================
     // CREATE SHORT URL
+    // =========================================================
     @PostMapping
     public ResponseEntity<ShortUrlResponse> createShortUrl(
             @Valid @RequestBody CreateShortUrlRequest request,
             HttpServletRequest httpRequest) {
 
-        // Get the real client IP when running behind Render's reverse proxy
-        String forwardedFor = httpRequest.getHeader("X-Forwarded-For");
+        // Get real client IP behind Render reverse proxy
+        String forwardedFor =
+                httpRequest.getHeader("X-Forwarded-For");
 
         String clientIp;
 
         if (forwardedFor != null && !forwardedFor.isBlank()) {
-            // X-Forwarded-For may contain multiple IPs:
-            // client, proxy1, proxy2...
-            clientIp = forwardedFor.split(",")[0].trim();
+
+            // X-Forwarded-For:
+            // clientIP, proxy1, proxy2...
+            clientIp = forwardedFor
+                    .split(",")[0]
+                    .trim();
+
         } else {
+
             clientIp = httpRequest.getRemoteAddr();
         }
 
-        // Temporary log for verifying rate limiting in Render
-        System.out.println("RATE LIMIT CLIENT IP: " + clientIp);
+        System.out.println(
+                "RATE LIMIT CLIENT IP: " + clientIp
+        );
 
         // Redis-backed rate limiting
         if (!rateLimitService.isAllowed(clientIp)) {
@@ -64,7 +73,10 @@ public class ShortUrlController {
                 .body(response);
     }
 
+
+    // =========================================================
     // DISABLE SHORT URL
+    // =========================================================
     @PatchMapping("/{shortCode}/disable")
     public ResponseEntity<Void> disableShortUrl(
             @PathVariable String shortCode) {
@@ -76,7 +88,10 @@ public class ShortUrlController {
                 .build();
     }
 
+
+    // =========================================================
     // GET URL STATISTICS
+    // =========================================================
     @GetMapping("/{shortCode}/stats")
     public ResponseEntity<UrlStatsResponse> getUrlStats(
             @PathVariable String shortCode) {
@@ -85,5 +100,24 @@ public class ShortUrlController {
                 shortUrlService.getUrlStats(shortCode);
 
         return ResponseEntity.ok(response);
+    }
+
+
+    // =========================================================
+    // BENCHMARK ONLY - DELETE URL FROM REDIS CACHE
+    // =========================================================
+    @DeleteMapping("/{shortCode}/cache")
+    public ResponseEntity<Void> evictCache(
+            @PathVariable String shortCode) {
+
+        shortUrlService.evictCache(shortCode);
+
+        System.out.println(
+                "CACHE EVICTION REQUEST: " + shortCode
+        );
+
+        return ResponseEntity
+                .noContent()
+                .build();
     }
 }
