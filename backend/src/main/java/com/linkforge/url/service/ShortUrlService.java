@@ -176,4 +176,13 @@ public class ShortUrlService {
     );
 }
 
+public void evictCache(String shortCode) {
+
+    cacheService.delete(shortCode);
+
+    System.out.println(
+            "CACHE EVICTED FOR BENCHMARK: " + shortCode
+    );
+}
+
 }
