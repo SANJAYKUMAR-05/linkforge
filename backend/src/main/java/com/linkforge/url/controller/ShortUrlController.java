@@ -4,8 +4,8 @@ import com.linkforge.exception.RateLimitExceededException;
 import com.linkforge.ratelimit.RateLimitService;
 import com.linkforge.url.dto.CreateShortUrlRequest;
 import com.linkforge.url.dto.ShortUrlResponse;
-import com.linkforge.url.service.ShortUrlService;
 import com.linkforge.url.dto.UrlStatsResponse;
+import com.linkforge.url.service.ShortUrlService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -35,8 +35,23 @@ public class ShortUrlController {
             @Valid @RequestBody CreateShortUrlRequest request,
             HttpServletRequest httpRequest) {
 
-        String clientIp = httpRequest.getRemoteAddr();
+        // Get the real client IP when running behind Render's reverse proxy
+        String forwardedFor = httpRequest.getHeader("X-Forwarded-For");
 
+        String clientIp;
+
+        if (forwardedFor != null && !forwardedFor.isBlank()) {
+            // X-Forwarded-For may contain multiple IPs:
+            // client, proxy1, proxy2...
+            clientIp = forwardedFor.split(",")[0].trim();
+        } else {
+            clientIp = httpRequest.getRemoteAddr();
+        }
+
+        // Temporary log for verifying rate limiting in Render
+        System.out.println("RATE LIMIT CLIENT IP: " + clientIp);
+
+        // Redis-backed rate limiting
         if (!rateLimitService.isAllowed(clientIp)) {
             throw new RateLimitExceededException();
         }
@@ -60,13 +75,15 @@ public class ShortUrlController {
                 .noContent()
                 .build();
     }
+
+    // GET URL STATISTICS
     @GetMapping("/{shortCode}/stats")
-public ResponseEntity<UrlStatsResponse> getUrlStats(
-        @PathVariable String shortCode) {
+    public ResponseEntity<UrlStatsResponse> getUrlStats(
+            @PathVariable String shortCode) {
 
-    UrlStatsResponse response =
-            shortUrlService.getUrlStats(shortCode);
+        UrlStatsResponse response =
+                shortUrlService.getUrlStats(shortCode);
 
-    return ResponseEntity.ok(response);
-}
+        return ResponseEntity.ok(response);
+    }
 }
